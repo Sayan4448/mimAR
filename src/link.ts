@@ -1,11 +1,19 @@
 // Phone -> PC over the local network. The PC shows a QR code; the phone sends its video there and forgets it.
 import jsQR from 'jsqr';
-import type { Mode } from './types';
+import { oldMode, type Mode } from './types';
 
 export interface Desktop {
   link(): Promise<{ urls: string[] }>;
   onIncoming(f: (v: { id: string; mode: Mode; name: string }) => void): void;
   onPhone(f: () => void): void;
+  /** Colours of the window's own buttons. */
+  theme(dark: boolean): void;
+  /** Turns a .glb into a .blend with the Blender installed on this PC. */
+  blend(glb: ArrayBuffer, name: string): Promise<{ state: 'saved' | 'cancelled' | 'missing' | 'failed'; path?: string }>;
+  pickBlender(): Promise<boolean>;
+  /** Downloads a newer version if there is one, and gives its number once it is ready to install. */
+  update(): Promise<string | null>;
+  install(): Promise<void>;
 }
 export const desktop = (window as unknown as { desktop?: Desktop }).desktop;
 
@@ -31,7 +39,7 @@ export const forget = () => localStorage.removeItem(KEY);
 
 export function sendVideo(pc: Pc, video: Blob, mode: Mode, name: string, progress: (f: number) => void, signal: AbortSignal): Promise<void> {
   return new Promise((ok, ko) => {
-    const x = new XMLHttpRequest(); x.open('POST', `${pc.base}/video?t=${pc.token}&mode=${mode}&name=${encodeURIComponent(name)}`);
+    const x = new XMLHttpRequest(); x.open('POST', `${pc.base}/video?t=${pc.token}&mode=${oldMode(mode)}&parts=${mode}&name=${encodeURIComponent(name)}`);
     x.upload.onprogress = e => progress(e.loaded / (e.total || video.size));
     x.onload = () => x.status === 200 ? ok() : ko(new Error('Le PC a refusé la vidéo. Rescanne le QR code.'));
     x.onerror = () => ko(new Error('Connexion au PC perdue. Vérifie que Mime est ouvert sur le PC et réessaie.')); x.onabort = () => ko(new DOMException('', 'AbortError'));

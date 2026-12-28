@@ -1,3 +1,4 @@
+import { choose, toast } from './ui';
 import { AnimationClip, Group, Mesh, MeshStandardMaterial, NumberKeyframeTrack, Object3D, QuaternionKeyframeTrack, SphereGeometry, Vector3, VectorKeyframeTrack, type Bone, type KeyframeTrack, type MeshBasicMaterial } from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { Capacitor } from '@capacitor/core';
@@ -74,14 +75,26 @@ export async function csv(c: Composer, dur: number, fps: number): Promise<Blob> 
   return new Blob([rows.join('\n')], { type: 'text/csv' });
 }
 
+/** On a phone: keep the file there, or send it elsewhere (Drive, a message, the PC). */
+const keepHere = (name: string) => choose('Où mettre ce fichier ?', name, 'Sur ce téléphone', 'Envoyer ailleurs');
 export async function saveFile(name: string, blob: Blob) {
   if (Capacitor.isNativePlatform()) {
     const { Filesystem, Directory } = await import('@capacitor/filesystem'), { Share } = await import('@capacitor/share');
-    let uri = ''; const CH = 3 * 512 * 1024; // written in pieces: a whole base64 string of a big model could run out of memory
-    for (let o = 0; o < blob.size || o === 0; o += CH) {
-      const data = await new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok((r.result as string).split(',')[1] ?? ''); r.onerror = () => ko(r.error); r.readAsDataURL(blob.slice(o, o + CH)); });
-      if (o === 0) uri = (await Filesystem.writeFile({ path: name, data, directory: Directory.Cache })).uri; else await Filesystem.appendFile({ path: name, data, directory: Directory.Cache });
+    const write = async (directory: typeof Directory.Cache | typeof Directory.Documents, path: string) => {
+      let uri = ''; const CH = 3 * 512 * 1024; // written in pieces: a whole base64 string of a big model could run out of memory
+      for (let o = 0; o < blob.size || o === 0; o += CH) {
+        const data = await new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok((r.result as string).split(',')[1] ?? ''); r.onerror = () => ko(r.error); r.readAsDataURL(blob.slice(o, o + CH)); });
+        if (o === 0) uri = (await Filesystem.writeFile({ path, data, directory, recursive: true })).uri; else await Filesystem.appendFile({ path, data, directory });
+      }
+      return uri;
+    };
+    if (await keepHere(name)) {
+      // Android 10 has no shared Documents folder for apps: fall through to the share sheet, which always works
+      const dot = name.lastIndexOf('.'), stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      const done = await write(Directory.Documents, `Mime/${name.slice(0, dot)} ${stamp}${name.slice(dot)}`).then(() => true, () => false);
+      if (done) { toast('Enregistré sur le téléphone, dans Documents, dossier Mime.'); return; }
     }
+    const uri = await write(Directory.Cache, name);
     await Share.share({ title: name, files: [uri], dialogTitle: 'Enregistrer ou envoyer' }).catch(e => { if (!/cancel/i.test(String(e?.message))) throw e; });
     return;
   }

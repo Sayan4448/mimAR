@@ -1,13 +1,13 @@
 // Local server that receives the phone's video. Videos live in memory only and are dropped as soon as the app has read them.
 const http = require('node:http'), os = require('node:os'), crypto = require('node:crypto');
-const MODES = ['auto', 'face', 'faceHands', 'body', 'full'], MAX = 1.5e9;
+const MODES = ['auto', 'face', 'faceHands', 'body', 'full'], PARTS = /^(auto|(?=.)b?h?f?e?t?)$/, MAX = 1.5e9; // MODES: names sent by phones still on 0.1
 
 const PAGE = `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mime</title>
-<style>body{font:18px system-ui;margin:0;padding:32px 24px;background:#e6e8f4;color:#1b1f45;max-width:32rem}h1{font-size:28px}label,select,button{display:block;width:100%;margin:12px 0;box-sizing:border-box;font:inherit}select,button{padding:14px;border-radius:12px;border:2px solid #1b1f45;background:#fff}button{background:#1b1f45;color:#fff}</style>
+<style>:root{color-scheme:light dark}body{font:18px system-ui;margin:0;padding:32px 24px;background:#e6e8f4;color:#1b1f45;max-width:32rem}h1{font-size:28px}label,select,button{display:block;width:100%;margin:12px 0;box-sizing:border-box;font:inherit}select,button{padding:14px;border-radius:12px;border:2px solid #1b1f45;background:#fff}button{background:#1b1f45;color:#fff}@media(prefers-color-scheme:dark){body{background:#171a33;color:#eceeff}select{background:#21254a;color:#eceeff;border-color:#3b4175}button{background:#93a1ff;color:#12152e;border-color:#93a1ff}}</style>
 <h1>Envoyer une vidéo au PC</h1><p>Avec l’appli Mime, scanne ce QR code depuis l’appli : la prise partira toute seule. Sans l’appli, filme ici.</p>
-<label>Que capturer ?<select id="m"><option value="auto">Auto<option value="face">Visage<option value="faceHands">Visage + doigts<option value="body">Corps + doigts<option value="full">Tout</select></label>
+<label>Que capturer ?<select id="m"><option value="auto">Auto<option value="fet">Visage<option value="hfet">Visage et doigts<option value="bh">Corps et doigts</select></label>
 <label>Vidéo<input id="f" type="file" accept="video/*" capture="environment"></label><button id="b">Envoyer au PC</button><p id="s" role="status"></p>
-<script>b.onclick=()=>{const v=f.files[0];if(!v){s.textContent='Choisis ou filme une vidéo d’abord.';return}const x=new XMLHttpRequest();x.open('POST','/video?t='+new URLSearchParams(location.search).get('t')+'&mode='+m.value+'&name=T%C3%A9l%C3%A9phone');x.upload.onprogress=e=>s.textContent='Envoi : '+Math.round(100*e.loaded/e.total)+' %';x.onload=()=>s.textContent=x.status==200?'Envoyée. La capture s’affiche sur ton PC.':'Refusée par le PC. Rescanne le QR code.';x.onerror=()=>s.textContent='Connexion perdue. Réessaie.';x.send(v)}</script></html>`;
+<script>b.onclick=()=>{const v=f.files[0];if(!v){s.textContent='Choisis ou filme une vidéo d’abord.';return}const x=new XMLHttpRequest();x.open('POST','/video?t='+new URLSearchParams(location.search).get('t')+'&parts='+m.value+'&name=T%C3%A9l%C3%A9phone');x.upload.onprogress=e=>s.textContent='Envoi : '+Math.round(100*e.loaded/e.total)+' %';x.onload=()=>s.textContent=x.status==200?'Envoyée. La capture s’affiche sur ton PC.':'Refusée par le PC. Rescanne le QR code.';x.onerror=()=>s.textContent='Connexion perdue. Réessaie.';x.send(v)}</script></html>`;
 
 function start({ onVideo, onHello, port = 47800 }) {
   const token = crypto.randomBytes(16).toString('hex'), store = new Map();
@@ -21,13 +21,13 @@ function start({ onVideo, onHello, port = 47800 }) {
     if (req.method === 'GET' && u.pathname === '/hello') { onHello(); return send(200, '{"app":"mime"}'); }
     if (req.method !== 'POST' || u.pathname !== '/video') return send(404, '{}');
     if (Number(req.headers['content-length'] || 0) > MAX) return send(413, '{}');
-    const parts = []; let size = 0;
-    req.on('data', d => { size += d.length; if (size > MAX) { parts.length = 0; req.destroy(); } else parts.push(d); });
+    const chunks = []; let size = 0;
+    req.on('data', d => { size += d.length; if (size > MAX) { chunks.length = 0; req.destroy(); } else chunks.push(d); });
     req.on('end', () => {
       if (!size) return send(400, '{}');
-      const id = crypto.randomUUID(), mode = u.searchParams.get('mode');
-      store.set(id, Buffer.concat(parts)); send(200, '{"ok":true}');
-      onVideo({ id, mode: MODES.includes(mode) ? mode : 'auto', name: (u.searchParams.get('name') || 'Téléphone').slice(0, 60) });
+      const id = crypto.randomUUID(), mode = u.searchParams.get('mode'), parts = u.searchParams.get('parts');
+      store.set(id, Buffer.concat(chunks)); send(200, '{"ok":true}');
+      onVideo({ id, mode: parts && PARTS.test(parts) ? parts : MODES.includes(mode) ? mode : 'auto', name: (u.searchParams.get('name') || 'Téléphone').slice(0, 60) });
     });
   });
   server.requestTimeout = 0; // long videos on slow Wi-Fi
