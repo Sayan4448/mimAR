@@ -69,7 +69,8 @@ export class Rig {
     const hipL = V(L, 23), hipR = V(L, 24), shL = V(L, 11), shR = V(L, 12), up = mid(shL, shR).sub(mid(hipL, hipR));
     const rUp = mid(this.p('LupperArm'), this.p('RupperArm')).sub(mid(this.p('LupperLeg'), this.p('RupperLeg')));
     const restHips = basis(this.p('LupperLeg').sub(this.p('RupperLeg')), rUp), restChest = basis(this.p('LupperArm').sub(this.p('RupperArm')), rUp);
-    const legsSeen = step(Math.max(pose.vis[25], pose.vis[26]), 0.3, 0.6);
+    const legsSeen = step(Math.max(pose.vis[25], pose.vis[26]), 0.3, 0.6), hipsSeen = pose.hasBody ? step(Math.max(pose.vis[23], pose.vis[24]), 0.2, 0.6) : 1;
+    if (hipsSeen < 1) up.normalize().lerp(new Vector3(0, 1, 0), 0.75 * (1 - hipsSeen)); // hips out of the picture are a guess: lean only a little
     const Dchest = delta(basis(shL.clone().sub(shR), up), restChest);
     const upright = basis(new Vector3(1, 0, 0).applyQuaternion(Dchest).setY(0), new Vector3(0, 1, 0));
     const Dhips = upright.slerp(delta(basis(hipL.clone().sub(hipR), up), restHips), legsSeen);

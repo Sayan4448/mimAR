@@ -1,13 +1,13 @@
-import { MODES, type Mode } from './types';
-import { analyzeFrame, emptyTake, load } from './analyze';
-import { $, fail, radios } from './ui';
+import { wants, wantsFace, type Mode } from './types';
+import { analyzeFrame, emptyTake, load, newTrail, newVideo } from './analyze';
+import { $, fail, partPicker } from './ui';
 
 let ctx: AudioContext | undefined;
 function beep(f: number, d = 0.12) { ctx ??= new AudioContext(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = 0.2; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + d); }
 
 export async function openCamera(video: HTMLVideoElement, facing: 'user' | 'environment'): Promise<MediaStream> {
   try {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
     video.srcObject = s; await video.play().catch(() => {}); return s;
   } catch (e) {
     const n = (e as Error).name;
@@ -34,7 +34,7 @@ export function film(start: { mode: Mode; facing: 'user' | 'environment' }): Pro
     const record = () => {
       const type = ['video/mp4;codecs=avc1.42E01F', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
       const parts: Blob[] = [], t0 = performance.now(); let clock = 0;
-      recorder = new MediaRecorder(stream!, { mimeType: type, videoBitsPerSecond: 8e6 });
+      recorder = new MediaRecorder(stream!, { mimeType: type, videoBitsPerSecond: 12e6 });
       recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
       recorder.onstop = () => { clearInterval(clock); done(parts.length ? { video: new Blob(parts, { type }), mode, facing } : null); };
       recorder.onerror = () => { clearInterval(clock); done(null); fail(new Error('L’enregistrement a été interrompu. Réessaie.')); };
@@ -52,22 +52,21 @@ export function film(start: { mode: Mode; facing: 'user' | 'environment' }): Pro
     $('camClose').onclick = () => { if (recorder && recorder.state !== 'inactive') { recorder.onstop = null; recorder.stop(); } done(null); };
     dlg.oncancel = e => { e.preventDefault(); $('camClose').click(); };
     $('flip').onclick = () => { if (opening) return; facing = facing === 'user' ? 'environment' : 'user'; void begin(); };
-    const help = () => { $('camHelp').textContent = MODES.find(m => m.id === mode)!.help; };
-    radios($('camModes'), MODES.map(({ id, name }) => ({ id, name })), () => mode, v => { mode = v; help(); }); help(); see.textContent = ''; ui();
+    partPicker($('camModes'), $('camHelp'), mode, v => { mode = v; }); see.textContent = ''; ui();
     dlg.showModal(); void begin();
 
     // Live framing hint. Paused while recording so the camera keeps every frame.
     void (async () => {
-      const small = document.createElement('canvas'), one = emptyTake(1, 30, 1, 'full', '');
-      const m = await load('body', 'fast').catch(() => null); if (!m) return;
+      const small = document.createElement('canvas'), one = emptyTake(1, 6, 1, 'b', '');
+      const m = await load('b', 'fast').catch(() => null); if (!m) return; newVideo(m);
       while (open) {
         if (state !== 'rec' && live.videoWidth) {
           const k = 480 / Math.max(live.videoWidth, live.videoHeight); small.width = live.videoWidth * k; small.height = live.videoHeight * k;
           small.getContext('2d')!.drawImage(live, 0, 0, small.width, small.height);
-          one.body.ok[0] = 0; const r = analyzeFrame(small, m, one, 0, null), seen = one.body.ok[0];
+          one.body.ok[0] = 0; const r = analyzeFrame(small, m, one, 0, newTrail()), seen = one.body.ok[0];
           if (open && state as string !== 'rec') {
             const feet = Math.max(one.vis.d[27], one.vis.d[28]) > 0.5; dots.width = small.width; dots.height = small.height; const g = dots.getContext('2d')!; g.fillStyle = '#fff'; for (const p of r.dots) { g.beginPath(); g.arc(p.x * dots.width, p.y * dots.height, 2.5, 0, 7); g.fill(); }
-            see.textContent = !seen ? 'Je ne te vois pas encore' : mode === 'auto' ? r.close ? 'Je vois ton visage' : feet ? 'Je vois ton corps' : 'Je vois ton buste. Recule pour les jambes' : (mode === 'body' || mode === 'full') && !feet ? 'Recule : je ne vois pas tes pieds' : (mode === 'face' || mode === 'faceHands') && !r.close ? 'Rapproche-toi pour plus de détail' : 'Bien cadré';
+            see.textContent = !seen ? 'Je ne te vois pas encore' : !feet && wants(mode, 'b') ? r.close || mode === 'auto' ? 'Je vois ton buste. Recule si tu veux tes jambes' : 'Recule : je ne vois pas tes pieds' : wantsFace(mode) && mode !== 'auto' && !r.close && !mode.includes('b') ? 'Rapproche-toi pour plus de détail' : 'Bien cadré';
           }
         }
         await new Promise(r => setTimeout(r, 180));

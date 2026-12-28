@@ -6,8 +6,8 @@ import { BI } from './types';
 
 export interface AvatarInfo { id: string; name: string; file?: string; note: string; credit?: string }
 export const AVATARS: AvatarInfo[] = [
-  { id: 'mannequin', name: 'Mannequin', file: 'mannequin.glb', note: 'Corps et doigts, sans visage', credit: 'Quaternius, CC0' },
   { id: 'human', name: 'Humaine', file: 'human.glb', note: 'Le visage le plus fidèle', credit: 'TalkingHead / MPFB, CC0' },
+  { id: 'mannequin', name: 'Mannequin', file: 'mannequin.glb', note: 'Corps et doigts, sans visage', credit: 'Quaternius, CC0' },
   { id: 'anime', name: 'Manga', file: 'anime.vrm', note: 'Bouche, clignements, regard', credit: 'pixiv Inc., VRM Public License 1.0' },
   { id: 'robot', name: 'Robot', file: 'robot.glb', note: 'Corps et doigts, sans visage', credit: 'Tomás Laulhé (Quaternius), CC0' },
   { id: 'points', name: 'Points', note: 'Les points capturés, sans personnage' },

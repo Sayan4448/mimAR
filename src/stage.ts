@@ -13,7 +13,10 @@ export const BODY_POINTS = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27,
 /** Where every captured point sits in the room for this pose (feet on the floor, travel applied). */
 export function roomPoints(p: Pose) {
   const legs = Math.max(p.vis[25], p.vis[26]) > 0.45, src = p.body.slice();
-  if (!legs) for (let i = 25; i < 33; i++) for (let c = 0; c < 3; c++) src[i * 3 + c] = NEUTRAL[i * 3 + c];
+  if (!legs) { // standing legs, turned the way the hips are
+    const a = Math.atan2(src[71] - src[74], src[69] - src[72]), k = Math.cos(a), s = Math.sin(a);
+    for (let i = 25; i < 33; i++) { const [x, y, z] = [0, 1, 2].map(c => NEUTRAL[i * 3 + c]); src[i * 3] = x * k - z * s; src[i * 3 + 1] = y; src[i * 3 + 2] = x * s + z * k; }
+  }
   let low = Infinity; for (let i = 27; i < 33; i++) low = Math.min(low, src[i * 3 + 1]);
   const o = new Vector3(p.root[0], p.root[1] - low + 0.02, p.root[2]), at = (i: number) => new Vector3(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]).add(o);
   const body = Array.from({ length: 33 }, (_, i) => at(i));
@@ -54,6 +57,7 @@ export class Stage {
   private key: DirectionalLight; private lights = new Group();
 
   private mode: 'body' | 'face' = 'body'; private anchor = new Vector3();
+  backdrop(color: string) { (this.scene.background as Color).set(color); }
   /** What the camera keeps in frame: the head in face view, the person's spot on the floor otherwise. */
   private where() {
     const p = this.last?.root ?? [0, 0, 0], k = this.avatar ? this.avatar.rig.hipH / 0.9 : 1;
@@ -82,7 +86,7 @@ export class Stage {
     this.key.target.position.set(p.root[0], 0.8, p.root[2]); this.key.position.set(p.root[0] + 2.5, 4, p.root[2] + 3.5);
     if (this.avatar) { this.avatar.rig.apply(p); this.avatar.update(Math.min(dt, 0.05)); this.follow(); return; }
     const r = roomPoints(p), m = new Matrix4(), put = (i: number, v: Vector3 | null, s: number) => this.spheres.setMatrixAt(i, v ? m.makeScale(s, s, s).setPosition(v) : m.makeScale(0, 0, 0));
-    for (let i = 0; i < 33; i++) put(i, BODY_POINTS.includes(i) ? r.body[i] : null, 0.022);
+    for (let i = 0; i < 33; i++) put(i, BODY_POINTS.includes(i) && !(r.face && i < 9) ? r.body[i] : null, 0.022);
     for (const s of [0, 1]) for (let i = 0; i < 21; i++) put(33 + s * 21 + i, r.hands[s]?.[i] ?? null, 0.007);
     this.spheres.instanceMatrix.needsUpdate = true;
     const a = this.lines.geometry.attributes.position as BufferAttribute; let k = 0;
