@@ -3,16 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: http:; worker-src 'self' blob:">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data: http: https://api.github.com; worker-src 'self' blob:">
 <title>Mime</title>
 <link rel="icon" href="./icon.svg">
 </head>
 <body>
 <header class="bar">
   <h1>Mime</h1>
-  <button id="undo" class="quiet" disabled>Annuler</button>
+  <button id="projBtn" class="name" aria-label="Mes projets"><span id="projName">Projet</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button id="newBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span class="lbl">Nouveau</span></button>
+  <button id="saveBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Enregistrer</span></button>
+  <button id="undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 010 10h-3" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Annuler</span></button>
   <span class="grow"></span>
-  <button id="linkBtn" class="quiet" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM5.5 5.5v2h2v-2zM16.5 5.5v2h2v-2zM5.5 16.5v2h2v-2zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v2h-3zM14 18h2v3h-2z" fill="currentColor" fill-rule="evenodd"/></svg><span id="linkText">Relier le téléphone</span></button>
+  <button id="setBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="15.5" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="8.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg><span class="lbl">Réglages</span></button>
+  <button id="linkBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM5.5 5.5v2h2v-2zM16.5 5.5v2h2v-2zM5.5 16.5v2h2v-2zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v2h-3zM14 18h2v3h-2z" fill="currentColor" fill-rule="evenodd"/></svg><span id="linkText">Relier le téléphone</span></button>
 </header>
 
 <main>
@@ -23,36 +28,41 @@
     <div class="who" role="radiogroup" aria-label="Personnage" id="who"></div>
     <div class="views">
       <button id="dim" aria-pressed="false">Vue 2D</button>
-      <button id="vBody">Corps</button>
-      <button id="vFace">Visage</button>
+      <button id="vBody"><span class="long">Voir le </span>corps</button>
+      <button id="vFace"><span class="long">Voir le </span>visage</button>
     </div>
-    <div id="empty" class="empty"><p>Filme-toi, ou importe une vidéo : le personnage reprend tes mouvements.</p></div>
   </section>
 
   <aside class="side">
-    <div class="shoot">
-      <button id="film" class="main">Filmer</button>
-      <button id="import">Importer une vidéo</button>
-      <input type="file" id="file" accept="video/*,.mkv,.mime" hidden>
-    </div>
-    <div class="tabs" role="tablist">
-      <button role="tab" data-tab="takes" aria-selected="true" aria-controls="takes" id="t-takes">Prises</button>
-      <button role="tab" data-tab="retouch" aria-selected="false" aria-controls="retouch" id="t-retouch">Visage</button>
+    <div class="tabs" role="tablist" aria-label="Étapes">
+      <button role="tab" data-tab="takes" aria-selected="true" aria-controls="takes" id="t-takes">Capturer</button>
+      <button role="tab" data-tab="retouch" aria-selected="false" aria-controls="retouch" id="t-retouch">Corriger</button>
       <button role="tab" data-tab="export" aria-selected="false" aria-controls="export" id="t-export">Exporter</button>
     </div>
-    <div id="takes" role="tabpanel" aria-labelledby="t-takes"></div>
+    <div id="takes" role="tabpanel" aria-labelledby="t-takes">
+      <h2 id="partsT">Ce que je veux capter</h2>
+      <div class="parts" role="group" aria-labelledby="partsT" id="parts"></div>
+      <p class="note" id="partsHelp" role="status"></p>
+      <div class="shoot">
+        <button id="film" class="main"><i></i>Filmer</button>
+        <button id="import">Importer une vidéo</button>
+        <input type="file" id="file" accept="video/*,.mkv,.mime" hidden>
+      </div>
+      <div id="takeList"></div>
+    </div>
     <div id="retouch" role="tabpanel" aria-labelledby="t-retouch" hidden></div>
     <div id="export" role="tabpanel" aria-labelledby="t-export" hidden></div>
   </aside>
 
-  <section class="time" aria-label="Montage">
+  <section class="time" aria-label="Lecture">
     <div class="play">
       <button id="play" aria-label="Lire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
       <output id="clock">0,0 s</output>
       <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Position dans l’animation">
-      <button id="del" class="quiet" hidden>Supprimer</button>
+      <button id="del" hidden>Supprimer</button>
+      <button id="mount" aria-expanded="false" aria-controls="lanes">Montage</button>
     </div>
-    <div class="lanes" id="lanes"></div>
+    <div class="lanes" id="lanes" hidden></div>
   </section>
 </main>
 
@@ -62,8 +72,8 @@
   <p id="see" class="see" role="status"></p>
   <div id="count" class="count" aria-live="assertive"></div>
   <div class="camctl">
-    <div class="modes" role="radiogroup" aria-label="Que capturer ?" id="camModes"></div>
-    <p class="help" id="camHelp"></p>
+    <div class="parts" role="group" aria-label="Ce que je veux capter" id="camModes"></div>
+    <p class="help" id="camHelp" role="status"></p>
     <div class="camrow">
       <button id="camClose">Fermer</button>
       <button id="rec" class="rec" aria-label="Commencer à filmer"></button>
@@ -74,9 +84,9 @@
 </dialog>
 
 <dialog id="ask" aria-labelledby="askT">
-  <h2 id="askT">Que capturer dans cette vidéo ?</h2>
-  <div class="modes col" role="radiogroup" aria-label="Mode" id="askModes"></div>
-  <label class="field">Calcul <select id="quality"><option value="fast">Rapide</option><option value="precise">Précis, environ deux fois plus long</option></select></label>
+  <h2 id="askT">Que capter dans cette vidéo ?</h2>
+  <div class="parts" role="group" aria-labelledby="askT" id="askModes"></div>
+  <p class="note" id="askHelp" role="status"></p>
   <div class="row"><button id="askNo">Annuler</button><button id="askGo" class="main">Capturer</button></div>
 </dialog>
 
@@ -88,11 +98,37 @@
   <div class="row"><button id="workX">Annuler</button></div>
 </dialog>
 
+<dialog id="projects" aria-labelledby="projT">
+  <h2 id="projT">Mes projets</h2>
+  <label class="field">Nom du projet ouvert <input id="projEdit" maxlength="60" autocomplete="off"></label>
+  <div id="projList"></div>
+  <div class="row"><button id="projFile">Ouvrir un fichier .mime</button><button id="projX" class="main">Fermer</button></div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="setT">
+  <h2 id="setT">Réglages</h2>
+  <h3 id="themeT">Apparence</h3>
+  <div class="seg" role="radiogroup" aria-labelledby="themeT" id="theme"></div>
+  <label class="field">Calcul <select id="quality"><option value="fast">Rapide</option><option value="precise">Précis, plus long</option></select></label>
+  <label class="check"><input type="checkbox" id="keep"><span>Garder mes vidéos<small>Sinon, chaque vidéo est effacée dès que la capture est finie. Les fichiers exportés ne contiennent jamais ta vidéo.</small></span></label>
+  <label class="check"><input type="checkbox" id="auto"><span>Chercher les mises à jour<small id="ver"></small></span></label>
+  <div class="row"><button id="upd">Chercher maintenant</button><button id="setX" class="main">Fermer</button></div>
+</dialog>
+
+<dialog id="ai" aria-labelledby="aiT">
+  <h2 id="aiT">Modifier le visage avec une IA</h2>
+  <p>Copie ce texte dans l’IA de ton choix et dis-lui ce que tu veux, par exemple « fais-la sourire à la fin ». Il ne contient que des chiffres : ni vidéo, ni photo.</p>
+  <div class="row start"><button id="aiCopy" class="main">Copier le texte pour l’IA</button></div>
+  <label class="field">Colle ici sa réponse <textarea id="aiText" rows="7" spellcheck="false"></textarea></label>
+  <p id="aiErr" class="err" role="alert"></p>
+  <div class="row"><button id="aiX">Fermer</button><button id="aiGo" class="main">Appliquer</button></div>
+</dialog>
+
 <dialog id="qr" aria-labelledby="qrT">
   <h2 id="qrT">Relier le téléphone</h2>
   <div id="qrPc"><canvas id="qrC"></canvas>
   <p>Dans Mime sur ton téléphone, touche « Relier au PC » et vise ce code. Les deux appareils doivent être sur le même Wi-Fi.</p>
-  <p>Ensuite, tout ce que tu filmes avec le téléphone arrive ici. La vidéo ne sert qu’au calcul et n’est jamais enregistrée.</p></div>
+  <p>Ensuite, tout ce que tu filmes avec le téléphone arrive ici, et la capture se calcule sur ce PC.</p></div>
   <div id="qrPhone" hidden><video id="qrV" muted playsinline autoplay></video><p id="qrS">Sur ton PC, ouvre Mime et touche le bouton QR en haut à droite. Vise le code affiché.</p></div>
   <div class="row"><button id="qrX">Fermer</button></div>
 </dialog>
