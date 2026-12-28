@@ -1,8 +1,9 @@
-# Construit la version Windows et la publie dans une release : pousser un tag v1.0.0.
+# Construit la version Windows et la publie dans la release du numéro de version de package.json.
 name: Windows
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [package.json, .github/workflows/windows.yml]
 permissions:
   contents: write
 jobs:
@@ -24,5 +25,9 @@ jobs:
           git fetch --depth 1 origin apk
           git checkout origin/apk -- .
           $files = @(Get-ChildItem release/*.exe) + @(Get-ChildItem *.apk) | ForEach-Object FullName
-          gh release create "${{ github.ref_name }}" $files --title "Mime ${{ github.ref_name }}" --notes "Mime-*.exe pour Windows, Mime-*.apk pour Android."
+          $tag = "v" + (node -p "require('./package.json').version")
+          gh release view $tag *> $null
+          if ($LASTEXITCODE) { gh release create $tag $files --target $env:GITHUB_SHA --title "Mime $tag" --notes "Mime-*.exe pour Windows, Mime-*.apk pour Android." }
+          else { gh release upload $tag $files --clobber }
+          exit $LASTEXITCODE
         shell: pwsh
