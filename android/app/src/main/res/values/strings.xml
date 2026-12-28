@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mime</string>
+    <string name="title_activity_main">Mime</string>
+    <string name="package_name">fr.mime.capture</string>
+    <string name="custom_url_scheme">fr.mime.capture</string>
+</resources>

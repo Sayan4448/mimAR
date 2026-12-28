@@ -1,0 +1,8 @@
+{
+  "appId": "fr.mime.capture",
+  "appName": "Mime",
+  "webDir": "dist",
+  "backgroundColor": "#e6e8f4",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "android": { "allowMixedContent": false }
+}
