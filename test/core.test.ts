@@ -1,13 +1,15 @@
 import { Bone, Group, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Composer, NEUTRAL, applyRetouch } from '../src/compose';
-import { emptyProject, BI, NO_RETOUCH, type Take } from '../src/types';
-import { fillGaps, majority, rootMotion, smooth, track } from '../src/process';
+import { emptyProject, BI, lanesOf, NO_RETOUCH, oldMode, parseMode, type Take } from '../src/types';
+import { fillGaps, fixBones, legsSeen, majority, rootMotion, smooth, steady, track } from '../src/process';
 import { Rig } from '../src/retarget';
+import { roomPoints } from '../src/stage';
 import { pack, unpack } from '../src/store';
+import { faceToText, textToFace } from '../src/facetext';
 
 const take = (id: string, n: number, fill: (t: Take) => void): Take => {
-  const t: Take = { id, name: id, mode: 'full', fps: 30, n, aspect: 1, smooth: 0, body: track(n, 99), vis: track(n, 33), body2: track(n, 66), root: track(n, 3), hands: [track(n, 63), track(n, 63)], hands2: [track(n, 42), track(n, 42)], bs: track(n, 51), head: track(n, 4), facePts: track(n, 478 * 3), close: new Uint8Array(n) };
+  const t: Take = { id, name: id, mode: 'auto', fps: 30, n, aspect: 1, smooth: 0, body: track(n, 99), vis: track(n, 33), body2: track(n, 66), root: track(n, 3), hands: [track(n, 63), track(n, 63)], hands2: [track(n, 42), track(n, 42)], bs: track(n, 51), head: track(n, 4), facePts: track(n, 478 * 3), close: new Uint8Array(n) };
   for (let i = 0; i < n; i++) { t.body.d.set(NEUTRAL, i * 99); t.vis.d.fill(1); t.head.d[i * 4 + 3] = 1; }
   fill(t); return t;
 };
@@ -49,6 +51,41 @@ describe('signal', () => {
   });
 });
 
+describe('someone filmed from the waist up', () => {
+  /** Standing still, one hand going up; the legs are out of the picture and MediaPipe makes them up. */
+  const n = 90, b = track(n, 99), v = track(n, 33), p = track(n, 66);
+  for (let i = 0; i < n; i++) {
+    b.d.set(NEUTRAL, i * 99); b.ok[i] = v.ok[i] = p.ok[i] = 1;
+    for (let k = 0; k < 33; k++) { v.d[i * 33 + k] = k < 23 ? 1 : 0; p.d[(i * 33 + k) * 2] = 0.5 + NEUTRAL[k * 3] * 0.6; p.d[(i * 33 + k) * 2 + 1] = 0.6 - NEUTRAL[k * 3 + 1] * 0.6 + (k > 22 ? Math.sin(i) * 0.2 : 0); }
+    p.d[(i * 33 + 15) * 2 + 1] = 0.9 - i / n;
+  }
+  it('stays where they are instead of crouching and jumping', () => { expect(legsSeen(v)).toBe(false); expect(Math.max(...rootMotion(b, v, p, 1.5, 30).d.map(Math.abs))).toBe(0); });
+  it('an arm pointing at the camera keeps its length', () => {
+    const w = v; for (let i = 0; i < 20; i++) b.d.set([0.18, 0.44, 0.02], (i * 33 + 13) * 3);
+    const f = fixBones(b, w), len = (i: number) => Math.hypot(...[0, 1, 2].map(c => f.d[(i * 33 + 13) * 3 + c] - f.d[(i * 33 + 11) * 3 + c])); expect(len(5)).toBeGreaterThan(1.6 * Math.hypot(0.01, 0.04, 0.02)); expect(len(60)).toBeCloseTo(Math.hypot(0.06, 0.26, 0.01), 2);
+  });
+  it('trembling is calmed, a fast move is kept', () => {
+    const t = track(60, 3); t.ok.fill(1); for (let i = 0; i < 60; i++) t.d[i * 3] = (i < 30 ? 0 : i < 36 ? (i - 30) * 0.1 : 0.6) + (i % 2 ? 0.004 : -0.004);
+    const s = steady(t, 1.4, 30, 0.25, 1.4); expect(Math.abs(s.d[10 * 3] - s.d[11 * 3])).toBeLessThan(0.001); expect(s.d[50 * 3]).toBeCloseTo(0.6, 2); expect(s.d[35 * 3] - s.d[31 * 3]).toBeGreaterThan(0.25);
+  });
+});
+
+describe('what to capture', () => {
+  it('understands the names of version 0.1 and refuses anything odd', () => { expect(['face', 'full', 'bhf', 'auto', '', 'x', 'hb', undefined].map(parseMode)).toEqual(['fe', 'bhfe', 'bhf', 'auto', 'auto', 'auto', 'auto', 'auto']); expect(['auto', 'fet', 'hf', 'bh', 'bhfet'].map(oldMode)).toEqual(['auto', 'face', 'faceHands', 'body', 'full']); expect(lanesOf('fet')).toEqual(['face']); });
+});
+
+describe('the face as text', () => {
+  const k = take('K', 90, t => { t.bs.ok.fill(1); }), p = emptyProject(); p.lanes.face = [{ id: '1', take: 'K', start: 0, in: 0, out: 3 }]; const c = new Composer(p, new Map([['K', k]]));
+  it('an answer wrapped in sentences becomes retouches', () => {
+    p.retouches = [{ id: 'a', start: 0, end: 1, v: { ...NO_RETOUCH, smile: 0.5 } }]; const text = faceToText(c, 3); expect(textToFace(text.slice(text.indexOf('{')), 3)[0].v.smile).toBe(0.5); expect(p.retouches.length).toBe(1);
+    const [r] = textToFace('Voilà !\n```json\n{"mime_visage":1,"retouches":[{"debut":1,"fin":9,"remplacer_bouche":1,"langue":4}]}\n```\nBonne animation {ok}', 3); expect(r).toMatchObject({ start: 1, end: 3, v: { mouthHold: 1, tongue: 1, smile: 0 } });
+  });
+  it('invented legs follow the hips when the person turns', () => {
+    const q = c.at(1); q.vis.fill(0); q.body.set([-0.1, 0, 0], 23 * 3); q.body.set([0.1, 0, 0], 24 * 3); const { body } = roomPoints(q); expect(Math.sign(body[25].x - body[26].x)).toBe(Math.sign(body[23].x - body[24].x));
+  });
+  it('says what is wrong', () => { expect(() => textToFace('bonjour', 3)).toThrow(/JSON/); expect(() => textToFace('{"retouches":[{"debut":0,"fin":1,"sourir":1}]}', 3)).toThrow(/sourir/); expect(() => textToFace('{"retouches":[{"debut":2,"fin":1}]}', 3)).toThrow(/finit/); expect(() => textToFace('{"retouches":[{"debut":"0","fin":1}]}', 3)).toThrow(/nombre/); });
+});
+
 describe('combining takes', () => {
   const A = take('A', 60, t => { t.body.ok.fill(1); t.bs.ok.fill(1); t.vis.ok.fill(1); for (let i = 0; i < 60; i++) { t.root.ok[i] = 1; t.root.d[i * 3] = i / 60; t.bs.d[i * 51 + BI.jawOpen] = 0.2; } });
   const B = take('B', 60, t => { t.body.ok.fill(1); t.bs.ok.fill(1); t.vis.ok.fill(1); for (let i = 0; i < 60; i++) { t.root.ok[i] = 1; t.root.d[i * 3] = 5 + i / 60; t.bs.d[i * 51 + BI.jawOpen] = 0.9; } });
@@ -64,6 +101,16 @@ describe('combining takes', () => {
   it('retouch moves the eyes to the upper right of the screen and opens the mouth, within limits', () => {
     const s = new Composer(emptyProject(), takes).at(0); applyRetouch(s, { ...NO_RETOUCH, eyeX: 0.5, eyeY: 0.4, mouthOpen: 3 }, 1);
     expect(s.bs[BI.eyeLookOutLeft]).toBeCloseTo(0.5); expect(s.bs[BI.eyeLookInRight]).toBeCloseTo(0.5); expect(s.bs[BI.eyeLookUpLeft]).toBeCloseTo(0.4); expect(s.bs[BI.jawOpen]).toBe(1);
+  });
+  it('a retouch can replace the captured mouth, and a switched-off tongue or gaze disappears', () => {
+    const k = take('C', 60, t => { t.bs = track(60, 52); t.bs.ok.fill(1); for (let i = 0; i < 60; i++) { t.bs.d[i * 52 + BI.jawOpen] = 0.8; t.bs.d[i * 52 + BI.tongueOut] = 1; t.bs.d[i * 52 + BI.eyeLookUpLeft] = 0.7; } });
+    const p = emptyProject(); p.lanes.face = [{ id: '1', take: 'C', start: 0, in: 0, out: 2 }]; const c = new Composer(p, new Map([['C', k]]));
+    expect(c.at(1).bs[BI.tongueOut]).toBeCloseTo(1); k.hide = 'et'; const c2 = c; c2.refresh(); expect(c2.at(1).bs[BI.tongueOut]).toBe(0); expect(c2.at(1).bs[BI.eyeLookUpLeft]).toBe(0); expect(c2.at(1).bs[BI.jawOpen]).toBeCloseTo(0.8);
+    p.retouches = [{ id: 'r', start: 0, end: 2, v: { ...NO_RETOUCH, mouthHold: 1, smile: 0.6 } }]; expect(c2.at(1).bs[BI.jawOpen]).toBeCloseTo(0); expect(c2.at(1).bs[BI.mouthSmileLeft]).toBeCloseTo(0.6);
+  });
+  it('a hand lost for a moment fades instead of snapping', () => {
+    const k = take('H', 90, t => { t.hands[0].ok.fill(1, 0, 40); }); const p = emptyProject(); p.lanes.hands = [{ id: '1', take: 'H', start: 0, in: 0, out: 3 }]; const c = new Composer(p, new Map([['H', k]]));
+    let prev = c.at(0).hands[0].w; expect(prev).toBe(1); for (let t = 0; t < 3; t += 1 / 30) { const w = c.at(t).hands[0].w; expect(Math.abs(w - prev)).toBeLessThan(0.2); prev = w; } expect(prev).toBe(0);
   });
   it('project file round-trips', async () => {
     const p = emptyProject(); p.lanes.body = [{ id: '1', take: 'A', start: 0, in: 0, out: 2 }];
